@@ -40,7 +40,23 @@ export function StaffManagement() {
   };
 
   useEffect(() => {
-    fetchStaff();
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await apiClient.request('/api/mod-usuarios/personal');
+        if (cancelled) return;
+        setStaffList(Array.isArray(data) ? data : []);
+
+        // Also fetch programs for the dropdown
+        const progData = await apiClient.request('/api/mod-programas-estudio/programas');
+        if (!cancelled) setPrograms(Array.isArray(progData) ? progData : []);
+      } catch (error) {
+        console.error('Error fetching staff:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   

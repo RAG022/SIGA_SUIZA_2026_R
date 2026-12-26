@@ -29,8 +29,33 @@ export function AuditLogs() {
     setLoading(false);
   };
 
+  const [prevFilters, setPrevFilters] = useState(filters);
+  if (filters !== prevFilters) {
+    setPrevFilters(filters);
+    setLoading(true);
+  }
+
   useEffect(() => {
-    loadLogs();
+    let cancelled = false;
+    (async () => {
+      try {
+        let url = `${API_BASE}/api/mod-auditoria/api/v1/auditoria?limit=50`;
+        if (filters.source) url += `&source=${filters.source}`;
+        if (filters.event_type) url += `&event_type=${filters.event_type}`;
+
+        const res = await fetch(url, {
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+        if (res.ok && !cancelled) {
+          setLogs(await res.json());
+        }
+      } catch (e) {
+        console.error(e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [filters]);
 
   return (

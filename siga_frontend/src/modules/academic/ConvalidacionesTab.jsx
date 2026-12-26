@@ -10,8 +10,8 @@ const DETALLE_VACIO = { unidad_destino_id: '', curso_origen: '', nota_reconocida
 export function ConvalidacionesTab() {
   const [resoluciones, setResoluciones] = useState([]);
   const [estudiantes, setEstudiantes] = useState([]);
-  const [unidades, setUnidades] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [unidadesState, setUnidadesState] = useState({ programaId: null, items: [] });
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -23,7 +23,6 @@ export function ConvalidacionesTab() {
     () => new Map(estudiantes.map(e => [e.id, `${e.apellidos}, ${e.nombres}`])),
     [estudiantes]
   );
-  const nombreUnidad = useMemo(() => new Map(unidades.map(u => [u.id, u.nombre])), [unidades]);
 
   const cargar = async () => {
     setLoading(true);
@@ -43,22 +42,46 @@ export function ConvalidacionesTab() {
     }
   };
 
-  useEffect(() => { cargar(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [res, est] = await Promise.all([
+          apiClient.request(`${BASE}/convalidaciones/`),
+          apiClient.request(`${BASE}/estudiantes/`).catch(() => []),
+        ]);
+        if (cancelled) return;
+        setResoluciones(res || []);
+        setEstudiantes(est || []);
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) setError('No se pudieron cargar las convalidaciones.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   // Unidades destino: malla del programa del estudiante elegido
   const programaId = estudiantes.find(e => String(e.id) === String(form.estudiante_id))?.programa_id;
+  const unidades = useMemo(
+    () => (programaId && String(unidadesState.programaId) === String(programaId) ? unidadesState.items : []),
+    [programaId, unidadesState]
+  );
+  const nombreUnidad = useMemo(() => new Map(unidades.map(u => [u.id, u.nombre])), [unidades]);
   useEffect(() => {
-    if (!programaId) {
-      setUnidades([]);
-      return;
-    }
+    if (!programaId) return;
     let activo = true;
     apiClient.request(`/api/mod-programas-estudio/programas/${programaId}/malla`)
       .then(malla => {
         if (!activo) return;
-        setUnidades((malla || []).flatMap(m => (m.unidades || []).map(u => ({ id: u.id, nombre: u.nombre }))));
+        setUnidadesState({
+          programaId,
+          items: (malla || []).flatMap(m => (m.unidades || []).map(u => ({ id: u.id, nombre: u.nombre }))),
+        });
       })
-      .catch(() => activo && setUnidades([]));
+      .catch(() => activo && setUnidadesState({ programaId, items: [] }));
     return () => { activo = false; };
   }, [programaId]);
 

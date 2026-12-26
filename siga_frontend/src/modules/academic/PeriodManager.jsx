@@ -30,7 +30,18 @@ export function PeriodManager({ onClose, onUpdate }) {
   };
 
   useEffect(() => {
-    fetchPeriods();
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await apiClient.callModule('mod-programas-estudio', 'periodos');
+        if (!cancelled) setPeriods(Array.isArray(data) ? data : []);
+      } catch (error) {
+        console.error('Error fetching periods:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   const handleCreate = async (e) => {

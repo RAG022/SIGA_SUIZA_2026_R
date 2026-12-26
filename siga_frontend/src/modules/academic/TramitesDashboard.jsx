@@ -73,10 +73,47 @@ export function TramitesDashboard() {
     }
   };
 
-  useEffect(() => {
+  const [prevActiveTab, setPrevActiveTab] = useState(activeTab);
+  if (activeTab !== prevActiveTab) {
+    setPrevActiveTab(activeTab);
     if (activeTab === 'solicitudes') {
-      fetchSolicitudes();
+      setLoading(true);
+      setError('');
     }
+  }
+
+  useEffect(() => {
+    if (activeTab !== 'solicitudes') return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [tramites, estList] = await Promise.all([
+          apiClient.request('/api/mod-gestion-academica/tramites/'),
+          apiClient.request('/api/mod-gestion-academica/estudiantes/').catch(() => []),
+        ]);
+        if (cancelled) return;
+        const estArr = Array.isArray(estList) ? estList : [];
+        setEstudiantes(estArr);
+        const estMap = new Map(estArr.map(e => [e.id, e]));
+        setSolicitudes((tramites || []).map(t => {
+          const est = estMap.get(t.estudiante_id);
+          return {
+            ...t,
+            nombre_alumno: est ? `${est.apellidos}, ${est.nombres}` : undefined,
+            dni_alumno: est?.dni || '',
+          };
+        }));
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) {
+          setError('No se pudieron cargar los trámites.');
+          setSolicitudes([]);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [activeTab]);
 
   const solicitudesFiltradas = useMemo(() => {

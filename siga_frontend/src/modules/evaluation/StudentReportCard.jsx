@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Fragment } from 'react';
+import { useState, useEffect, useRef, useMemo, Fragment } from 'react';
 import { API_BASE } from '../../core/api/client';
 import { useAuth } from '../../core/auth/useAuth';
 import { BoletinImpresion } from './BoletinImpresion';
@@ -313,25 +313,65 @@ function BoletinEmptyState() {
 }
 
 
+function Membrete() {
+  return (
+    <div className="text-center mb-7">
+      <div className="flex items-center justify-center gap-2.5 mb-1">
+        <span className="text-2xl">🎓</span>
+        <h1 className="text-2xl md:text-3xl font-extrabold text-primary tracking-wide">SIGA</h1>
+      </div>
+      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-[0.28em] mb-3">Sistema de Gestión Académica</p>
+      <div className="w-full h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent mb-3"></div>
+      <h2 className="text-sm font-bold text-slate-700 uppercase tracking-[0.2em]">Boletín de Notas Oficial</h2>
+      <div className="w-16 h-0.5 bg-primary mx-auto mt-2.5"></div>
+      <p className="text-[10px] text-slate-400 mt-2">Conforme al Reglamento de Evaluación y Promoción del Estudiante</p>
+    </div>
+  );
+}
+
 export function StudentReportCard() {
   const { user, openPasswordModal } = useAuth();
   const userRoles = user?.roles ? user.roles.map(r => typeof r === 'string' ? r : r.nombre || r.name) : [];
   const primaryRole = user?.is_superuser ? 'superadmin' : (userRoles.length > 0 ? userRoles[0] : (user?.role || 'invitado'));
   const isAdmin = primaryRole !== 'estudiante';
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isAdmin);
   const [error, setError] = useState(null);
   const [data, setData] = useState(null);
 
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTermState] = useState('');
   const [allStudents, setAllStudents] = useState([]);
-  const [filteredStudents, setFilteredStudents] = useState([]);
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [selectedStudentName, setSelectedStudentName] = useState('');
   const [searchLoading, setSearchLoading] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const searchRef = useRef(null);
+
+  const setSearchTerm = (val) => {
+    setSearchTermState(val);
+    setShowDropdown(val.length >= 3);
+  };
+
+  const filteredStudents = useMemo(() => {
+    if (searchTerm.length < 3) return [];
+    const val = searchTerm.trim().toLowerCase();
+    const term = searchTerm.trim();
+    return allStudents.filter(s => {
+      const nombres = (s.nombres || '').toLowerCase();
+      const apellidos = (s.apellidos || '').toLowerCase();
+      const nombreCompleto = `${s.nombres || ''} ${s.apellidos || ''}`.trim().toLowerCase();
+      const nombreInverso = `${s.apellidos || ''} ${s.nombres || ''}`.trim().toLowerCase();
+      return (
+        (s.dni && s.dni.includes(term)) ||
+        (nombres && nombres.includes(val)) ||
+        (apellidos && apellidos.includes(val)) ||
+        (nombreCompleto && nombreCompleto.includes(val)) ||
+        (nombreInverso && nombreInverso.includes(val)) ||
+        (s.codigo_estudiante && s.codigo_estudiante.toLowerCase().includes(val))
+      );
+    });
+  }, [searchTerm, allStudents]);
 
   const [busquedaCursos, setBusquedaCursos] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
@@ -361,32 +401,6 @@ export function StudentReportCard() {
     };
     fetchStudents();
   }, [isAdmin]);
-
-  useEffect(() => {
-    if (searchTerm.length >= 3) {
-      const val = searchTerm.trim().toLowerCase();
-      const term = searchTerm.trim();
-      const filtered = allStudents.filter(s => {
-        const nombres = (s.nombres || '').toLowerCase();
-        const apellidos = (s.apellidos || '').toLowerCase();
-        const nombreCompleto = `${s.nombres || ''} ${s.apellidos || ''}`.trim().toLowerCase();
-        const nombreInverso = `${s.apellidos || ''} ${s.nombres || ''}`.trim().toLowerCase();
-        return (
-          (s.dni && s.dni.includes(term)) ||
-          (nombres && nombres.includes(val)) ||
-          (apellidos && apellidos.includes(val)) ||
-          (nombreCompleto && nombreCompleto.includes(val)) ||
-          (nombreInverso && nombreInverso.includes(val)) ||
-          (s.codigo_estudiante && s.codigo_estudiante.toLowerCase().includes(val))
-        );
-      });
-      setFilteredStudents(filtered);
-      setShowDropdown(true);
-    } else {
-      setFilteredStudents([]);
-      setShowDropdown(false);
-    }
-  }, [searchTerm, allStudents]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -461,14 +475,22 @@ export function StudentReportCard() {
 
   const effectiveStudentId = isAdmin ? selectedStudentId : miEstudianteId;
 
-  useEffect(() => {
-    if (!effectiveStudentId) {
-      setLoading(false);
-      return;
-    }
-    const fetchBoletin = async () => {
+  const boletinFetchKey = `${effectiveStudentId ?? ''}|${selectedStudent?.id ?? ''}`;
+  const [prevBoletinFetchKey, setPrevBoletinFetchKey] = useState(boletinFetchKey);
+  if (boletinFetchKey !== prevBoletinFetchKey) {
+    setPrevBoletinFetchKey(boletinFetchKey);
+    if (effectiveStudentId) {
       setLoading(true);
       setError(null);
+    } else {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!effectiveStudentId) return;
+    let cancelled = false;
+    const fetchBoletin = async () => {
       try {
         let real = null;
         try {
@@ -483,38 +505,29 @@ export function StudentReportCard() {
           console.warn('API /boletin no disponible o error:', err);
         }
 
+        if (cancelled) return;
         if (real) {
           setData(real);
         } else {
           throw new Error('No se encontró información del boletín para este estudiante.');
         }
       } catch (e) {
-        setError(e.message);
+        if (!cancelled) setError(e.message);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      setLoading(false);
     };
     fetchBoletin();
+    return () => { cancelled = true; };
   }, [effectiveStudentId, selectedStudent]);
 
-  useEffect(() => {
+  const [prevData, setPrevData] = useState(data);
+  if (data !== prevData) {
+    setPrevData(data);
     setBusquedaCursos('');
     setFiltroEstado('todos');
     setOrdenCursos('nombre');
-  }, [data]);
-
-  const Membrete = () => (
-    <div className="text-center mb-7">
-      <div className="flex items-center justify-center gap-2.5 mb-1">
-        <span className="text-2xl">🎓</span>
-        <h1 className="text-2xl md:text-3xl font-extrabold text-primary tracking-wide">SIGA</h1>
-      </div>
-      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-[0.28em] mb-3">Sistema de Gestión Académica</p>
-      <div className="w-full h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent mb-3"></div>
-      <h2 className="text-sm font-bold text-slate-700 uppercase tracking-[0.2em]">Boletín de Notas Oficial</h2>
-      <div className="w-16 h-0.5 bg-primary mx-auto mt-2.5"></div>
-      <p className="text-[10px] text-slate-400 mt-2">Conforme al Reglamento de Evaluación y Promoción del Estudiante</p>
-    </div>
-  );
+  }
 
   if (loading) {
     return (

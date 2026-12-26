@@ -81,7 +81,7 @@ export function FinancesDashboard() {
   const [payingStudent, setPayingStudent] = useState(null);
   const [payingStatement, setPayingStatement] = useState(null);
   const [payingConceptId, setPayingConceptId] = useState(null);
-  const [dossierStatement, setDossierStatement] = useState(null);
+  const [dossierStatementState, setDossierStatementState] = useState({ studentId: null, data: null });
   const [viewingReceipt, setViewingReceipt] = useState(null);
   const [selectedStudentForDossier, setSelectedStudentForDossier] = useState(null);
   const [showAnnualModal, setShowAnnualModal] = useState(false);
@@ -178,14 +178,14 @@ export function FinancesDashboard() {
 
   // Estado de cuenta del alumno consultado (servidor): se recarga tras cada pago o cambio de tarifario
   const dossierStudentId = selectedStudentForDossier?.id;
+  const dossierStatement = dossierStudentId && dossierStatementState.studentId === dossierStudentId
+    ? dossierStatementState.data
+    : null;
   useEffect(() => {
-    if (!dossierStudentId) {
-      setDossierStatement(null);
-      return undefined;
-    }
+    if (!dossierStudentId) return undefined;
     let cancelled = false;
     tesoreriaApi.estadoCuenta(dossierStudentId)
-      .then(statement => { if (!cancelled) setDossierStatement(statement); })
+      .then(statement => { if (!cancelled) setDossierStatementState({ studentId: dossierStudentId, data: statement }); })
       .catch(e => { if (!cancelled) setDataError(`No se pudo cargar el estado de cuenta: ${e.message}`); });
     return () => { cancelled = true; };
   }, [dossierStudentId, transactions, catalog]);
@@ -240,9 +240,12 @@ export function FinancesDashboard() {
   );
 
   // Reset de página al cambiar filtros
-  useEffect(() => {
+  const filterPageKey = `${searchTerm}|${filterCareer}|${viewMode}`;
+  const [prevFilterPageKey, setPrevFilterPageKey] = useState(filterPageKey);
+  if (filterPageKey !== prevFilterPageKey) {
+    setPrevFilterPageKey(filterPageKey);
     setCurrentPage(1);
-  }, [searchTerm, filterCareer, viewMode]);
+  }
 
   const totalPages = Math.ceil(filteredStudents.length / itemsPerPage) || 1;
   const paginatedStudents = useMemo(() => {

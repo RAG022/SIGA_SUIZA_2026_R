@@ -51,9 +51,31 @@ export function CurriculumMesh({ programId, onBack }) {
     }
   };
 
+  const [prevProgramId, setPrevProgramId] = useState(programId);
+  if (programId !== prevProgramId) {
+    setPrevProgramId(programId);
+    setLoading(true);
+  }
+
   useEffect(() => {
     window.scrollTo(0, 0);
-    fetchMalla();
+    let cancelled = false;
+    (async () => {
+      try {
+        const [mallaRes, programRes] = await Promise.all([
+          apiClient.request(`/api/mod-programas-estudio/programas/${programId}/malla`),
+          apiClient.request(`/api/mod-programas-estudio/programas/${programId}`)
+        ]);
+        if (cancelled) return;
+        setMalla(mallaRes || []);
+        setProgram(programRes || null);
+      } catch (error) {
+        console.error('Error fetching mesh:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [programId]);
 
   useEffect(() => {

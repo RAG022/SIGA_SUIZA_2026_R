@@ -45,8 +45,30 @@ export function ResultadoPanel() {
     }
   };
 
+  const [prevSoloPendientes, setPrevSoloPendientes] = useState(soloPendientes);
+  if (soloPendientes !== prevSoloPendientes) {
+    setPrevSoloPendientes(soloPendientes);
+    setLoading(true);
+    setError('');
+  }
+
   useEffect(() => {
-    cargar();
+    let cancelled = false;
+    (async () => {
+      try {
+        const params = new URLSearchParams();
+        if (soloPendientes) params.set('solo_pendientes', 'true');
+        if (search.trim()) params.set('q', search.trim());
+        const json = await apiClient.request(`/api/mod-gestion-academica/matriculas/resultado?${params.toString()}`);
+        if (!cancelled) setData(json);
+      } catch (e) {
+        console.error(e);
+        if (!cancelled) setError(e.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [soloPendientes]);
 

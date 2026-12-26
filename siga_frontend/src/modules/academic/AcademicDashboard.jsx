@@ -135,7 +135,23 @@ export function AcademicDashboard() {
   };
 
   useEffect(() => {
-    fetchData();
+    let cancelled = false;
+    (async () => {
+      try {
+        const [programsData, periodsData] = await Promise.all([
+          apiClient.callModule('mod-programas-estudio', 'programas'),
+          apiClient.callModule('mod-programas-estudio', 'periodos')
+        ]);
+        if (cancelled) return;
+        setPrograms(Array.isArray(programsData) ? programsData : []);
+        setPeriods(Array.isArray(periodsData) ? periodsData : []);
+      } catch (error) {
+        console.error('Error fetching data:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   // Helper: Categorize program by academic area
@@ -202,9 +218,12 @@ export function AcademicDashboard() {
   }, [programs, searchTerm, filterEstado, filterModalidad, filterArea]);
 
   // Reset page when filter changes
-  useEffect(() => {
+  const filterKey = `${searchTerm}|${filterEstado}|${filterModalidad}|${filterArea}|${viewMode}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (filterKey !== prevFilterKey) {
+    setPrevFilterKey(filterKey);
     setCurrentPage(1);
-  }, [searchTerm, filterEstado, filterModalidad, filterArea, viewMode]);
+  }
 
   // Reset catalog scroll to top when page changes
   const catalogRef = useRef(null);

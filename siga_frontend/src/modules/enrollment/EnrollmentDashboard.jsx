@@ -75,11 +75,46 @@ export function EnrollmentDashboard() {
     }
   };
 
-  useEffect(() => {
+  const fetchKey = `${programaEfectivo}|${userRole}`;
+  const [prevFetchKey, setPrevFetchKey] = useState(fetchKey);
+  if (fetchKey !== prevFetchKey) {
+    setPrevFetchKey(fetchKey);
     if (userRole !== 'invitado') {
-      fetchStudents();
+      setLoading(true);
+      setLoadError('');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }
+
+  useEffect(() => {
+    if (userRole === 'invitado') return;
+    let cancelled = false;
+    (async () => {
+      try {
+        let url = `${API_BASE}/api/mod-gestion-academica/estudiantes/`;
+        if (programaEfectivo && programaEfectivo !== 'ALL') {
+          url += `?programa_id=${encodeURIComponent(programaEfectivo)}`;
+        }
+
+        const response = await fetch(url, {
+          headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+        if (!response.ok) {
+          const errBody = await response.json().catch(() => ({}));
+          throw new Error(errBody.detail || `Error HTTP ${response.status} al cargar estudiantes.`);
+        }
+        const data = await response.json();
+        if (!cancelled) setStudents(Array.isArray(data) ? data : []);
+      } catch (error) {
+        console.error('Error fetching students:', error);
+        if (!cancelled) {
+          setStudents([]);
+          setLoadError(error.message || 'No se pudieron cargar los estudiantes.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [programaEfectivo, userRole]);
 
   const filteredStudents = useMemo(() => {

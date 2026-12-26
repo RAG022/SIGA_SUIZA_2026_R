@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import {
   Plus, Pencil, Trash2, RotateCcw, Search, ShieldCheck, Repeat, Layers, Tag, PenLine, QrCode, Upload, Building2, Smartphone, X,
   Globe, Save, AlertCircle, CheckCircle2,
@@ -45,9 +45,13 @@ export function TupaCatalogManager({ catalog, catalogError, onSaveConcept, onDel
   const [imageError, setImageError] = useState('');
   const [actionError, setActionError] = useState('');
   const [configForm, setConfigForm] = useState(cajaConfig);
+  const [prevCajaConfig, setPrevCajaConfig] = useState(cajaConfig);
   const [configStatus, setConfigStatus] = useState({ saving: false, message: '', error: '' });
 
-  useEffect(() => { setConfigForm(cajaConfig); }, [cajaConfig]);
+  if (cajaConfig !== prevCajaConfig) {
+    setPrevCajaConfig(cajaConfig);
+    setConfigForm(cajaConfig);
+  }
 
   const updateConfig = (field, value) => setConfigForm(prev => ({ ...prev, [field]: value }));
   const configDirty = JSON.stringify(configForm) !== JSON.stringify(cajaConfig);

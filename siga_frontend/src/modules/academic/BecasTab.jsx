@@ -19,7 +19,7 @@ export function BecasTab() {
   const [beneficios, setBeneficios] = useState([]);
   const [estudiantes, setEstudiantes] = useState([]);
   const [periodos, setPeriodos] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -67,7 +67,28 @@ export function BecasTab() {
     }
   };
 
-  useEffect(() => { cargar(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [ben, est, per] = await Promise.all([
+          apiClient.request(`${BASE}/beneficios/`),
+          apiClient.request(`${BASE}/estudiantes/`).catch(() => []),
+          apiClient.request('/api/mod-programas-estudio/periodos').catch(() => []),
+        ]);
+        if (cancelled) return;
+        setBeneficios(ben || []);
+        setEstudiantes(est || []);
+        setPeriodos(per || []);
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) setError('No se pudieron cargar los beneficios.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const guardar = async (e) => {
     e.preventDefault();

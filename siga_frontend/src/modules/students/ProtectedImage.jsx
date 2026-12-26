@@ -2,12 +2,15 @@ import { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../../core/api/client';
 
 export function ProtectedImage({ src, alt = '', className, fallback = null, lazy = false }) {
-  const [objectUrl, setObjectUrl] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const [objectUrlState, setObjectUrlState] = useState(null);
+  const [failedSrc, setFailedSrc] = useState(null);
   const [visible, setVisible] = useState(
     () => !lazy || typeof IntersectionObserver === 'undefined'
   );
   const holderRef = useRef(null);
+
+  const objectUrl = objectUrlState?.src === src ? objectUrlState.url : null;
+  const failed = failedSrc === src;
 
   useEffect(() => {
     if (!lazy || visible) return;
@@ -28,11 +31,8 @@ export function ProtectedImage({ src, alt = '', className, fallback = null, lazy
   }, [lazy, visible]);
 
   useEffect(() => {
-    let cancelled = false;
-    setFailed(false);
-    setObjectUrl(null);
-
     if (!src || !visible) return;
+    let cancelled = false;
 
     fetch(`${API_BASE}${src}`, {
       headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
@@ -43,10 +43,11 @@ export function ProtectedImage({ src, alt = '', className, fallback = null, lazy
       })
       .then(blob => {
         if (cancelled) return;
-        setObjectUrl(URL.createObjectURL(blob));
+        setFailedSrc(null);
+        setObjectUrlState({ src, url: URL.createObjectURL(blob) });
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!cancelled) setFailedSrc(src);
       });
 
     return () => {
@@ -54,11 +55,12 @@ export function ProtectedImage({ src, alt = '', className, fallback = null, lazy
     };
   }, [src, visible]);
 
+  const activeBlobUrl = objectUrlState?.url || null;
   useEffect(() => {
     return () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
     };
-  }, [objectUrl]);
+  }, [activeBlobUrl]);
 
   const ready = src && !failed && objectUrl;
   const content = ready

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { API_BASE } from '../../core/api/client';
 import { useProgramas } from '../students/useProgramas';
 
@@ -15,16 +15,22 @@ export default function ExtraordinaryEnrollmentModal({ isOpen, onClose, onSucces
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const targetPrograma = (currentPrograma && currentPrograma !== 'ALL')
-      ? String(currentPrograma)
-      : (programas.length === 1 ? String(programas[0]?.id || '') : '');
-    setFormData((prev) => ({
-      ...prev,
-      programa_id: targetPrograma || prev.programa_id,
-    }));
-  }, [isOpen, currentPrograma, programas]);
+  const syncKey = isOpen ? `${currentPrograma}|${programas.length}|${programas[0]?.id ?? ''}` : null;
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
+    if (isOpen) {
+      const targetPrograma = (currentPrograma && currentPrograma !== 'ALL')
+        ? String(currentPrograma)
+        : (programas.length === 1 ? String(programas[0]?.id || '') : '');
+      if (targetPrograma) {
+        setFormData((prev) => ({
+          ...prev,
+          programa_id: targetPrograma,
+        }));
+      }
+    }
+  }
 
   if (!isOpen) return null;
 

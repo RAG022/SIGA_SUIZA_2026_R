@@ -19,10 +19,6 @@ export function UserManagement() {
   });
   const [editingId, setEditingId] = useState(null);
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
   const loadData = async () => {
     setLoading(true);
     try {
@@ -38,6 +34,26 @@ export function UserManagement() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [usersRes, rolesRes] = await Promise.all([
+          apiClient.request('/api/mod-usuarios/usuarios'),
+          apiClient.request('/api/mod-usuarios/roles')
+        ]);
+        if (cancelled) return;
+        setUsers(usersRes);
+        setRoles(rolesRes);
+      } catch (error) {
+        console.error('Error loading users/roles:', error);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;

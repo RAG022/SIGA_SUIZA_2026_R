@@ -40,7 +40,19 @@ export function TiposAlumnosPanel() {
   };
 
   useEffect(() => {
-    cargar();
+    let cancelled = false;
+    (async () => {
+      try {
+        const json = await apiClient.request('/api/mod-gestion-academica/matriculas/tipos-alumnos');
+        if (!cancelled) setData(json);
+      } catch (e) {
+        console.error(e);
+        if (!cancelled) setError(e.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   const estudiantes = data?.estudiantes || [];
